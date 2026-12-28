@@ -2571,9 +2571,6 @@ var qrcode = function() {
 const CFG = {
   SUPABASE_URL: 'https://mmokdarhcnukhiitsiag.supabase.co',
   SUPABASE_KEY: 'sb_publishable_iMDtGZhJp6FqOFoilOEbMw_A2CA7-fN',
-  // Dirección del flujo de Power Automate que escribe en el Excel de SharePoint.
-  // Mientras esté vacía, las inscripciones quedan guardadas en el celular y se envían cuando se configure.
-  ENDPOINT_INSCRIPCIONES: '',
   URL_ASPIRANTES: 'https://www.itm.edu.co/aspirantes/',
   TIEMPO_PARTIDA: 300,
   PAREJAS: 8            // parejas por partida, elegidas al azar entre las 12 razones
@@ -2650,17 +2647,23 @@ const vibrar=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 const sFlip=()=>tono(620,.07,'triangle',.12),sOk=()=>{tono(660,.12);tono(880,.18,'sine',.18,.1);vibrar(40)},sMal=()=>{tono(200,.18,'square',.06);vibrar([30,40,30])},
       sFin=()=>[523,659,784,1047].forEach((f,i)=>tono(f,.25,'sine',.18,i*.12)),sTic=()=>tono(1000,.04,'square',.04);
 
-/* ---------- envío de inscripciones y partidas a SharePoint (Power Automate) ---------- */
+/* ---------- envío de inscripciones y partidas a la base de datos ----------
+   Cada registro queda en una cola en el celular hasta que la base confirma que lo recibió. */
 function encolar(reg){const q=LS.get('itm_pendientes',[]);q.push(reg);LS.set('itm_pendientes',q);enviarPendientes()}
+let enviando=false;
 async function enviarPendientes(){
-  if(!CFG.ENDPOINT_INSCRIPCIONES||!navigator.onLine)return;
-  let q=LS.get('itm_pendientes',[]);
-  while(q.length){
-    try{await fetch(CFG.ENDPOINT_INSCRIPCIONES,{method:'POST',mode:'no-cors',body:new URLSearchParams(q[0])});q.shift();LS.set('itm_pendientes',q)}
-    catch(e){break}
-  }
+  if(enviando||LOCAL||!sb||!navigator.onLine)return;enviando=true;
+  try{
+    let q=LS.get('itm_pendientes',[]);
+    while(q.length){
+      const {tipo,...fila}=q[0];const tabla=tipo==='partida'?'partidas':'inscripciones';
+      const {error}=await sb.from(tabla).insert(fila);
+      if(error&&!/violates check constraint|invalid input/i.test(error.message||''))break; // reintenta después
+      q.shift();LS.set('itm_pendientes',q);
+    }
+  }catch(e){}finally{enviando=false}
 }
-addEventListener('online',enviarPendientes);enviarPendientes();
+addEventListener('online',enviarPendientes);
 
 /* ---------- jugador de este celular ---------- */
 let yo=LS.get('itm_jugador',null); // {id,correo,nombre}
@@ -2704,7 +2707,8 @@ function seguir(){
 
 /* ---------- canal en tiempo real ---------- */
 const LOCAL=new URLSearchParams(location.search).has('local'); // pruebas en un mismo computador
-let sb=null;try{if(!LOCAL)sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_KEY)}catch(e){}
+let sb=null;try{if(!LOCAL)sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false}})}catch(e){}
+setTimeout(enviarPendientes,500);setInterval(enviarPendientes,30000);
 let canal=null,sala=null,soyHost=false;
 function abrirCanal(codigo,alPresenciaSync){
   return new Promise((ok,mal)=>{
