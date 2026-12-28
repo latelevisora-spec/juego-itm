@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Panel de datos · Juego 12 razones ITM</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Nunito+Sans:wght@400;600;700;800&display=swap');
+:root{--azul:#0c215b;--azul-medio:#2f5bd3;--azul-claro:#e8ecf7;--amarillo:#f2c94c;--fondo:#f5f6fa;--tinta:#1d2433;--suave:#4f5769;--linea:#d9dde7;--error:#b3261e;--exito:#1e6b3a;
+  --tit:'Montserrat','Segoe UI',Arial,sans-serif;--txt:'Nunito Sans','Segoe UI',Arial,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--txt);background:var(--fondo);color:var(--tinta);min-height:100vh}
+header{background:var(--azul);color:#fff;padding:18px 28px;display:flex;align-items:center;gap:20px}
+header img{height:44px}
+header h1{font-family:var(--tit);font-weight:800;font-size:20px;flex:1}
+header button{background:rgba(255,255,255,.14);color:#fff;border:none;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer;font-family:var(--txt)}
+main{max-width:1100px;margin:0 auto;padding:28px 20px 60px}
+.card{background:#fff;border-radius:16px;box-shadow:0 1px 3px rgba(12,33,91,.08),0 4px 16px rgba(12,33,91,.06);padding:24px;margin-bottom:20px}
+.login{max-width:420px;margin:60px auto}
+.login h2,.card h2{font-family:var(--tit);font-weight:800;color:var(--azul);font-size:22px;margin-bottom:6px}
+.ayuda{color:var(--suave);font-size:15px;line-height:1.45;margin-bottom:18px}
+label{display:block;font-size:13px;font-weight:800;color:var(--suave);text-transform:uppercase;letter-spacing:.5px;margin:14px 0 6px}
+input{width:100%;border:1px solid var(--linea);border-radius:10px;padding:12px 14px;font-size:16px;font-family:var(--txt)}
+input:focus{outline:2px solid var(--amarillo);border-color:transparent}
+.btn{display:inline-flex;align-items:center;gap:8px;border:none;border-radius:999px;padding:12px 22px;font-weight:800;font-size:15px;cursor:pointer;font-family:var(--tit)}
+.btn.pri{background:var(--azul);color:#fff}.btn.ama{background:var(--amarillo);color:var(--azul)}
+.btn.peligro{background:#fdecea;color:var(--error)}.btn.peligro.confirma{background:var(--error);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.msg{margin-top:14px;font-weight:700;font-size:15px;min-height:20px}.msg.error{color:var(--error)}.msg.ok{color:var(--exito)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:20px}
+.stat{background:#fff;border-radius:16px;padding:20px;box-shadow:0 1px 3px rgba(12,33,91,.08)}
+.stat small{display:block;font-size:13px;font-weight:800;color:var(--suave);text-transform:uppercase;letter-spacing:.5px}
+.stat strong{font-family:var(--tit);font-size:38px;color:var(--azul);font-weight:900}
+.stat span{display:block;font-size:13px;color:var(--suave);margin-top:2px}
+.acciones{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.pasos{margin:4px 0 18px 20px;color:var(--suave);line-height:1.6;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--suave);padding:10px 8px;border-bottom:2px solid var(--linea)}
+td{padding:9px 8px;border-bottom:1px solid #eef0f5}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{border:none;background:var(--azul-claro);color:var(--azul);border-radius:999px;padding:8px 16px;font-weight:800;cursor:pointer;font-family:var(--txt)}
+.tabs button.on{background:var(--azul);color:#fff}
+.vacio{color:var(--suave);padding:20px 8px}
+.oculto{display:none!important}
+</style>
+</head>
+<body>
+<header><img src="__LOGO__" alt="ITM"><h1>Panel de datos del juego 12 razones</h1><button id="btnSalir" class="oculto">Cerrar sesión</button></header>
+<main>
+  <section id="vLogin" class="card login">
+    <h2>Ingresar</h2>
+    <p class="ayuda">Acceso solo para el equipo de Promoción Institucional.</p>
+    <form id="fLogin">
+      <label for="email">Correo</label><input id="email" type="email" autocomplete="username" required>
+      <label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password" required>
+      <div style="margin-top:20px"><button class="btn pri" type="submit">Ingresar</button></div>
+      <p class="msg" id="msgLogin"></p>
+    </form>
+  </section>
+
+  <section id="vPanel" class="oculto">
+    <div class="stats">
+      <div class="stat"><small>Inscripciones</small><strong id="sIns">0</strong><span id="sInsU"></span></div>
+      <div class="stat"><small>Partidas</small><strong id="sPar">0</strong><span id="sParU"></span></div>
+      <div class="stat"><small>Última inscripción</small><strong id="sUlt" style="font-size:22px">–</strong></div>
+    </div>
+    <div class="card">
+      <h2>Guardar los datos en SharePoint</h2>
+      <ol class="pasos">
+        <li>Descarga el Excel. Trae una hoja de inscritos sin correos repetidos, una con todas las inscripciones y una de partidas.</li>
+        <li>Súbelo a la carpeta del juego en SharePoint y verifica que abra bien.</li>
+        <li>Vuelve aquí y borra los datos descargados. Solo se borra lo que venía en ese Excel; lo que llegue después se conserva.</li>
+      </ol>
+      <div class="acciones">
+        <button class="btn ama" id="btnDescargar">Descargar Excel</button>
+        <button class="btn peligro" id="btnBorrar" disabled>Borrar datos descargados</button>
+        <button class="btn pri" id="btnActualizar">Actualizar</button>
+      </div>
+      <p class="msg" id="msgPanel"></p>
+    </div>
+    <div class="card">
+      <div class="tabs"><button class="on" data-t="ins">Inscripciones recientes</button><button data-t="par">Partidas recientes</button></div>
+      <div id="tabla"></div>
+    </div>
+  </section>
+</main>
+<script>__SUPABASE__</script>
+<script>__XLSX__</script>
+<script>
+const CFG={SUPABASE_URL:'https://mmokdarhcnukhiitsiag.supabase.co',SUPABASE_KEY:'sb_publishable_iMDtGZhJp6FqOFoilOEbMw_A2CA7-fN'};
+const $=s=>document.querySelector(s);
+const sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_KEY);
+const esc=s=>String(s??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+let datos={ins:[],par:[]},descarga=null,pestana='ins';
+
+function msg(el,t,tipo){el.textContent=t;el.className='msg '+(tipo||'')}
+async function sesion(){const {data}=await sb.auth.getSession();return data.session}
+async function mostrar(){
+  const s=await sesion();
+  $('#vLogin').classList.toggle('oculto',!!s);$('#vPanel').classList.toggle('oculto',!s);$('#btnSalir').classList.toggle('oculto',!s);
+  if(s)cargar();
+}
+$('#fLogin').addEventListener('submit',async e=>{
+  e.preventDefault();msg($('#msgLogin'),'Ingresando…');
+  const {error}=await sb.auth.signInWithPassword({email:$('#email').value.trim(),password:$('#clave').value});
+  if(error){msg($('#msgLogin'),'Correo o contraseña incorrectos.','error');return}
+  $('#clave').value='';msg($('#msgLogin'),'');mostrar();
+});
+$('#btnSalir').addEventListener('click',async()=>{await sb.auth.signOut();datos={ins:[],par:[]};descarga=null;mostrar()});
+
+async function todo(tabla){
+  const filas=[];const paso=1000;
+  for(let desde=0;;desde+=paso){
+    const {data,error}=await sb.from(tabla).select('*').order('id',{ascending:true}).range(desde,desde+paso-1);
+    if(error)throw error;filas.push(...data);if(data.length<paso)break;
+  }
+  return filas;
+}
+async function cargar(){
+  msg($('#msgPanel'),'Cargando datos…');
+  try{
+    const [ins,par]=await Promise.all([todo('inscripciones'),todo('partidas')]);
+    datos={ins,par};
+    if(!ins.length&&!par.length&&!(await esAdmin())){msg($('#msgPanel'),'Tu usuario no tiene permiso para ver los datos. Pide que agreguen tu correo a la lista de administradores.','error');}
+    else msg($('#msgPanel'),'');
+    pintar();
+  }catch(e){msg($('#msgPanel'),'No se pudieron cargar los datos: '+(e.message||e),'error')}
+}
+async function esAdmin(){const {data}=await sb.rpc('es_admin');return !!data}
+function unicos(ins){const vistos=new Set();return ins.filter(r=>{const k=(r.correo||'').trim().toLowerCase();if(vistos.has(k))return false;vistos.add(k);return true})}
+function pintar(){
+  $('#sIns').textContent=datos.ins.length;$('#sInsU').textContent=unicos(datos.ins).length+' correos distintos';
+  $('#sPar').textContent=datos.par.length;
+  const ult=datos.ins[datos.ins.length-1];$('#sUlt').textContent=ult?`${ult.fecha||''} ${ult.hora||''}`:'–';
+  $('#btnDescargar').disabled=!datos.ins.length&&!datos.par.length;
+  tabla();
+}
+function tabla(){
+  const rows=(pestana==='ins'?datos.ins:datos.par).slice(-30).reverse();
+  if(!rows.length){$('#tabla').innerHTML='<p class="vacio">No hay datos guardados.</p>';return}
+  const cols=pestana==='ins'?[['fecha','Fecha'],['hora','Hora'],['correo','Correo'],['nombre','Nombre'],['origen','Origen']]:[['fecha','Fecha'],['hora','Hora'],['sala','Sala'],['jugador1','Jugador 1'],['parejas1','Parejas'],['jugador2','Jugador 2'],['parejas2','Parejas'],['ganador','Ganador']];
+  $('#tabla').innerHTML=`<table><thead><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td>${esc(r[c[0]])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));pestana=b.dataset.t;tabla()}));
+$('#btnActualizar').addEventListener('click',cargar);
+
+$('#btnDescargar').addEventListener('click',()=>{
+  const limpio=r=>({Fecha:r.fecha,Hora:r.hora,Correo:(r.correo||'').trim().toLowerCase(),Nombre:(r.nombre||'').trim().replace(/\s+/g,' '),'Autoriza datos':r.autoriza,Origen:r.origen});
+  const wb=XLSX.utils.book_new();
+  const h1=XLSX.utils.json_to_sheet(unicos(datos.ins).map(limpio));h1['!cols']=[{wch:12},{wch:14},{wch:34},{wch:28},{wch:14},{wch:12}];
+  const h2=XLSX.utils.json_to_sheet(datos.ins.map(limpio));h2['!cols']=h1['!cols'];
+  const h3=XLSX.utils.json_to_sheet(datos.par.map(r=>({Fecha:r.fecha,Hora:r.hora,Sala:r.sala,'Jugador 1':r.jugador1,'Parejas 1':r.parejas1,'Jugador 2':r.jugador2,'Parejas 2':r.parejas2,Ganador:r.ganador})));
+  h3['!cols']=[{wch:12},{wch:14},{wch:8},{wch:20},{wch:10},{wch:20},{wch:10},{wch:20}];
+  XLSX.utils.book_append_sheet(wb,h1,'Inscritos sin repetir');XLSX.utils.book_append_sheet(wb,h2,'Todas las inscripciones');XLSX.utils.book_append_sheet(wb,h3,'Partidas');
+  const d=new Date(),f=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+  XLSX.writeFile(wb,`juego_12_razones_ITM_${f}.xlsx`);
+  descarga={ins:datos.ins.length?datos.ins[datos.ins.length-1].id:0,par:datos.par.length?datos.par[datos.par.length-1].id:0,nIns:datos.ins.length,nPar:datos.par.length};
+  $('#btnBorrar').disabled=false;
+  msg($('#msgPanel'),`Excel descargado con ${descarga.nIns} inscripciones y ${descarga.nPar} partidas. Súbelo a SharePoint antes de borrar.`,'ok');
+});
+let confirmaT=null;
+$('#btnBorrar').addEventListener('click',async e=>{
+  const b=e.currentTarget;if(!descarga)return;
+  if(!b.classList.contains('confirma')){b.classList.add('confirma');b.textContent=`Confirmar: borrar ${descarga.nIns} inscripciones y ${descarga.nPar} partidas`;clearTimeout(confirmaT);
+    confirmaT=setTimeout(()=>{b.classList.remove('confirma');b.textContent='Borrar datos descargados'},6000);return}
+  clearTimeout(confirmaT);b.classList.remove('confirma');b.textContent='Borrar datos descargados';b.disabled=true;
+  msg($('#msgPanel'),'Borrando…');
+  try{
+    if(descarga.ins){const {error}=await sb.from('inscripciones').delete().lte('id',descarga.ins);if(error)throw error}
+    if(descarga.par){const {error}=await sb.from('partidas').delete().lte('id',descarga.par);if(error)throw error}
+    descarga=null;await cargar();msg($('#msgPanel'),'Listo. Se borraron los datos que venían en el Excel.','ok');
+  }catch(err){msg($('#msgPanel'),'No se pudo borrar: '+(err.message||err),'error');b.disabled=false}
+});
+mostrar();
+</script>
+</body>
+</html>
