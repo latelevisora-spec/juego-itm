@@ -2,7 +2,7 @@
 
 Juego de memoria para dos personas, cada una en su celular, con tablero compartido en tiempo real.
 
-Una persona toca "Crear partida" y le aparece un código de 4 números con un QR. La otra escanea el QR o escribe el código en "Unirme a una partida". Juegan por turnos en el mismo tablero: si haces pareja, sigues; si fallas, pasa el turno. La partida dura 5 minutos.
+Una persona toca "Crear partida" y le aparece un código de 4 números con un QR. La otra escanea el QR o escribe el código en "Unirme a una partida". Juegan por turnos en el mismo tablero de 16 cartas: en cada partida aparecen 8 de las 12 razones, elegidas al azar. Si haces pareja, sigues; si fallas, pasa el turno. Cuando el rival destapa una carta, tu celular la muestra en grande. La partida dura 5 minutos.
 
 ## Cómo funciona
 
