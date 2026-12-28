@@ -2724,7 +2724,7 @@ function abrirCanal(codigo,alPresenciaSync){
   });
 }
 function enviar(t,p={}){if(canal)canal.send(t,p)}
-function cerrarSala(){if(canal){enviar('bye',{id:yo&&yo.id});canal.close()}canal=null;sala=null;rival=null;detener()}
+function cerrarSala(){clearInterval(reHola);clearTimeout(finT);if(canal){enviar('bye',{id:yo&&yo.id});canal.close()}canal=null;sala=null;rival=null;detener()}
 addEventListener('pagehide',()=>{if(canal)enviar('bye',{id:yo&&yo.id})});
 
 /* ---------- crear sala (anfitrión) ---------- */
@@ -2743,143 +2743,186 @@ async function crearSala(){
 /* ---------- unirse (invitado) ---------- */
 $('#inCodigo').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,4);$('#msgUnirse').textContent=''});
 $('#btnEntrar').addEventListener('click',()=>{const c=$('#inCodigo').value;if(!/^\d{4}$/.test(c)){$('#msgUnirse').textContent='El código tiene 4 números.';sMal();return}document.activeElement.blur();unirse(c)});
-let esperaInicio=null;
+let esperaInicio=null,reHola=null;
 async function unirse(codigo){
   soyHost=false;rival=null;sala=codigo;
   if(pantalla!=='unirse'){$('#inCodigo').value=codigo;ir('unirse')}
   $('#esperaUnirse').classList.remove('oculto');$('#btnEntrar').disabled=true;
   try{await abrirCanal(codigo)}catch(e){fallaUnirse('No pudimos conectarnos. Revisa que el celular tenga internet.');return}
   enviar('hola',{id:yo.id,nombre:corto(yo.nombre)});
+  clearInterval(reHola);reHola=setInterval(()=>{if(!rival&&canal)enviar('hola',{id:yo.id,nombre:corto(yo.nombre)});else clearInterval(reHola)},1500);
   clearTimeout(esperaInicio);esperaInicio=setTimeout(()=>{if(!rival)fallaUnirse('No encontramos esa partida. Revisa el código con la otra persona.')},8000);
 }
-function fallaUnirse(m){if(canal){canal.close();canal=null}$('#esperaUnirse').classList.add('oculto');$('#btnEntrar').disabled=false;$('#msgUnirse').textContent=m;sMal();ir('unirse')}
+function fallaUnirse(m){clearInterval(reHola);if(canal){canal.close();canal=null}$('#esperaUnirse').classList.add('oculto');$('#btnEntrar').disabled=false;$('#msgUnirse').textContent=m;sMal();ir('unirse')}
 
 /* ---------- mensajes ---------- */
 function recibir(t,p){
   if(t==='hola'&&soyHost){
-    if(rival&&rival.id===p.id&&pantalla!=='sala')return;
+    if(rival&&rival.id===p.id){if(ultimoInicio)enviar('inicio',ultimoInicio);if(S&&tablero_listo)enviarEstado();return}
     if(rival&&rival.id!==p.id){enviar('llena',{id:p.id});return}
     rival={id:p.id,nombre:p.nombre};nuevaPartida();
   }
   else if(t==='llena'&&!soyHost&&p.id===yo.id&&!rival){fallaUnirse('Esa partida ya tiene dos jugadores.')}
   else if(t==='inicio'&&!soyHost){
     if(!p.jugadores.some(j=>j.id===yo.id))return;
-    clearTimeout(esperaInicio);rival=p.jugadores.find(j=>j.id!==yo.id);
+    if(S&&S.partida===p.partida)return; // inicio repetido
+    clearTimeout(esperaInicio);clearInterval(reHola);rival=p.jugadores.find(j=>j.id!==yo.id);
     $('#esperaUnirse').classList.add('oculto');$('#btnEntrar').disabled=false;
     arrancar(p);
   }
-  else if(t==='voltear'){if(rival&&p.de===rival.id)aplicarVolteo(p.i,false)}
-  else if(t==='estado'&&!soyHost){aplicarEstado(p)}
+  else if(t==='voltear'&&soyHost){if(rival&&p.de===rival.id)hostVoltear(p.i,1-hostIdx())}
+  else if(t==='estado'&&!soyHost){recibirEstado(p)}
+  else if(t==='pide'&&soyHost){if(S)enviarEstado()}
   else if(t==='fin'&&!soyHost){mostrarFin(p)}
   else if(t==='bye'){if(rival&&p.id===rival.id)rivalSalio()}
   else if(t==='revancha'&&soyHost){if(pantalla==='resultado')nuevaPartida()}
 }
 
-/* ---------- partida ---------- */
-let E=null; // estado: {mazo,ok:{},pts:[0,0],turno,jugadores,abiertas:[]}
-let bloqueo=false,enJuego=false,restante=0,tick=null,yoIdx=0;
+/* ---------- partida ----------
+   El celular que crea la partida (anfitrión) lleva el estado oficial S y lo envía completo
+   después de cada cambio y cada 2 segundos. Los dos celulares dibujan el tablero solo a partir de S. */
+let ultimoInicio=null,S=null,prevS=null,yoIdx=0,tablero_listo=false,tick=null,latido=null,restanteLocal=0,pend=[],finT=null;
+const cartaDe=id=>CARTAS.find(c=>c.id===id);
+const hostIdx=()=>S?S.jugadores.findIndex(j=>j.id===yo.id):0;
 function barajar(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function nuevaPartida(){
   const elegidas=barajar(CARTAS.map(c=>c.id)).slice(0,CFG.PAREJAS);
-  const mazo=barajar([...elegidas,...elegidas]);
-  const p={mazo,turno:Math.random()<.5?0:1,jugadores:[{id:yo.id,nombre:corto(yo.nombre)},rival]};
-  enviar('inicio',p);arrancar(p);
+  const p={partida:Date.now(),mazo:barajar([...elegidas,...elegidas]),turno:Math.random()<.5?0:1,jugadores:[{id:yo.id,nombre:corto(yo.nombre)},rival]};
+  ultimoInicio=p;enviar('inicio',p);arrancar(p);
 }
 function arrancar(p){
-  E={mazo:p.mazo,ok:{},pts:[0,0],turno:p.turno,jugadores:p.jugadores,abiertas:[]};
-  yoIdx=E.jugadores.findIndex(j=>j.id===yo.id);
-  $('#lis1').textContent=E.jugadores[0].nombre;$('#lis2').textContent=E.jugadores[1].nombre;ir('listos');
+  clearTimeout(finT);detener();
+  S={partida:p.partida,seq:0,mazo:p.mazo,ok:{},pts:[0,0],turno:p.turno,abiertas:[],jugadores:p.jugadores,ultima:null,restante:CFG.TIEMPO_PARTIDA*10,bloqueo:false,fin:false};
+  prevS=null;tablero_listo=false;pend=[];
+  yoIdx=S.jugadores.findIndex(j=>j.id===yo.id);
+  $('#lis1').textContent=S.jugadores[0].nombre;$('#lis2').textContent=S.jugadores[1].nombre;ir('listos');
   let n=3;$('#conteo').textContent=n;tono(500,.12);
   const iv=setInterval(()=>{n--;if(n>0){$('#conteo').textContent=n;tono(500,.12)}else{clearInterval(iv);$('#conteo').textContent='¡Ya!';tono(900,.25);setTimeout(armarTablero,500)}},800);
 }
-const cartaDe=id=>CARTAS.find(c=>c.id===id);
 function armarTablero(){
-  bloqueo=false;enJuego=true;restante=CFG.TIEMPO_PARTIDA*10;
-  $('#n1').textContent=E.jugadores[0].nombre+(yoIdx===0?' (tú)':'');$('#n2').textContent=E.jugadores[1].nombre+(yoIdx===1?' (tú)':'');
   const t=$('#tablero');t.innerHTML='';
-  E.mazo.forEach((id,i)=>{const c=cartaDe(id);const el=document.createElement('div');el.className='carta';el.dataset.i=i;
+  S.mazo.forEach((id,i)=>{const c=cartaDe(id);const el=document.createElement('div');el.className='carta';
     el.innerHTML=`<div class="cara dorso"><img src="${LOGO}"><span class="q">?</span></div><div class="cara frente"><div class="foto"></div><b>${c.titulo}</b></div>`;
     pintarFoto(el.querySelector('.foto'),c);el.addEventListener('click',()=>tocar(i));t.appendChild(el)});
-  $('#dato').classList.remove('on');pintarMarcador();ir('juego');setTimeout(anunciarTurno,300);
-  clearInterval(tick);tick=setInterval(()=>{if(!enJuego)return;restante--;pintarReloj();
-    if(restante%10===0&&restante<=100&&restante>0)sTic();if(restante<=0){restante=0;if(soyHost)finPartida();else{enJuego=false}}},100);pintarReloj();
+  $('#n1').textContent=S.jugadores[0].nombre+(yoIdx===0?' (tú)':'');$('#n2').textContent=S.jugadores[1].nombre+(yoIdx===1?' (tú)':'');
+  $('#dato').classList.remove('on');ocultarRival();ir('juego');tablero_listo=true;restanteLocal=S.restante;
+  dibujar();setTimeout(anunciarTurno,300);
+  clearInterval(tick);tick=setInterval(()=>{
+    if(!S||S.fin)return;
+    if(soyHost){S.restante=Math.max(0,S.restante-1);restanteLocal=S.restante;if(S.restante===0){finPartida();return}}
+    else restanteLocal=Math.max(0,restanteLocal-1);
+    if(restanteLocal%10===0&&restanteLocal<=100&&restanteLocal>0)sTic();
+    pintarReloj();
+  },100);
+  if(soyHost){clearInterval(latido);latido=setInterval(enviarEstado,2000);enviarEstado()}
+  else enviar('pide',{});
 }
-function pintarReloj(){const s=Math.ceil(restante/10);$('#tiempo').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('#arco').style.strokeDashoffset=553*(1-restante/(CFG.TIEMPO_PARTIDA*10));$('#reloj').classList.toggle('alerta',s<=10)}
+function pintarReloj(){const s=Math.ceil(restanteLocal/10);$('#tiempo').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('#arco').style.strokeDashoffset=553*(1-restanteLocal/(CFG.TIEMPO_PARTIDA*10));$('#reloj').classList.toggle('alerta',s<=10)}
+
+/* --- anfitrión: reglas del juego --- */
+function enviarEstado(){if(!S)return;S.seq++;enviar('estado',JSON.parse(JSON.stringify(S)));}
+function hostVoltear(i,quien){
+  if(!S||S.fin||S.bloqueo||quien!==S.turno)return;
+  if(S.ok[i]!==undefined||S.abiertas.includes(i)||S.abiertas.length>=2)return;
+  S.abiertas.push(i);
+  if(S.abiertas.length===2){
+    const [a,b]=S.abiertas;
+    if(S.mazo[a]===S.mazo[b]){
+      S.ok[a]=S.ok[b]=S.turno;S.pts[S.turno]++;S.abiertas=[];S.ultima={i:a,n:(S.ultima?S.ultima.n:0)+1,de:S.turno};
+      if(Object.keys(S.ok).length===S.mazo.length){clearTimeout(finT);finT=setTimeout(finPartida,4200)}
+    }else{
+      S.bloqueo=true;
+      setTimeout(()=>{if(!S||S.fin)return;S.abiertas=[];S.turno=1-S.turno;S.bloqueo=false;enviarEstado();dibujar()},1800);
+    }
+  }
+  enviarEstado();dibujar();
+}
+function finPartida(){
+  if(!S||S.fin)return;S.fin=true;clearTimeout(finT);
+  const p={pts:S.pts};enviarEstado();enviar('fin',p);mostrarFin(p);
+  const g=p.pts[0]===p.pts[1]?'Empate':S.jugadores[p.pts[0]>p.pts[1]?0:1].nombre,t=ahora();
+  encolar({tipo:'partida',fecha:t.fecha,hora:t.hora,sala,jugador1:S.jugadores[0].nombre,parejas1:p.pts[0],jugador2:S.jugadores[1].nombre,parejas2:p.pts[1],ganador:g,origen:'celular'});
+}
+
+/* --- invitado: recibe el estado oficial --- */
+function recibirEstado(p){
+  if(!S||p.partida!==S.partida||p.seq<S.seq)return;
+  S=p;restanteLocal=p.restante;
+  pend=S.turno!==yoIdx?[]:pend.filter(i=>!S.abiertas.includes(i)&&S.ok[i]===undefined);
+  if(tablero_listo)dibujar();
+}
+
+/* --- toque en una carta --- */
+function tocar(i){
+  if(!S||S.fin||!tablero_listo||S.bloqueo||S.turno!==yoIdx||$('#dato').classList.contains('on'))return;
+  if(S.ok[i]!==undefined||S.abiertas.includes(i)||S.abiertas.length>=2)return;
+  if(soyHost){hostVoltear(i,yoIdx);return}
+  if(pend.includes(i)||S.abiertas.length+pend.length>=2)return;
+  pend.push(i);sFlip();cartaEl(i).classList.add('vuelta'); // se ve de inmediato; el anfitrión confirma
+  enviar('voltear',{i,de:yo.id});
+  setTimeout(()=>{if(pend.includes(i)){pend=pend.filter(x=>x!==i);dibujar()}},2500);
+}
+function cartaEl(i){return $('#tablero').children[i]}
+
+/* --- dibujo a partir del estado (igual en los dos celulares) --- */
+function dibujar(){
+  if(!S||!tablero_listo)return;
+  const P=prevS;
+  [...$('#tablero').children].forEach((el,i)=>{
+    const d=S.ok[i],abierta=S.abiertas.includes(i)||pend.includes(i);
+    el.classList.toggle('ok',d!==undefined);el.classList.toggle('de1',d===0);el.classList.toggle('de2',d===1);
+    if(d!==undefined)el.querySelector('.frente').dataset.ini=String(d+1);
+    el.classList.toggle('vuelta',d!==undefined||abierta);
+  });
+  // efectos según lo que cambió
+  if(P){
+    const nuevas=S.abiertas.filter(i=>!P.abiertas.includes(i));
+    if(nuevas.length&&S.turno!==yoIdx)sFlip();
+    if(S.abiertas.length===2&&P.abiertas.length<2&&S.mazo[S.abiertas[0]]!==S.mazo[S.abiertas[1]]){
+      setTimeout(()=>{S.abiertas.forEach(x=>cartaEl(x)&&cartaEl(x).classList.add('mal'));sMal();setTimeout(()=>document.querySelectorAll('.carta.mal').forEach(e=>e.classList.remove('mal')),450)},250)}
+    if(S.ultima&&(!P.ultima||S.ultima.n!==P.ultima.n)){sOk();const c=cartaDe(S.mazo[S.ultima.i]),de=S.ultima.de;setTimeout(()=>{ocultarRival();mostrarDato(c,de)},700)}
+    if(S.turno!==P.turno)anunciarTurno();
+  }
+  pintarMarcador();
+  // cartas que destapó el rival, en grande
+  if(S.turno!==yoIdx&&S.abiertas.length&&!$('#dato').classList.contains('on'))verRival();
+  else if(!S.abiertas.length||S.turno===yoIdx)ocultarRival();
+  prevS=JSON.parse(JSON.stringify(S));
+}
 function pintarMarcador(){
-  $('#p1').textContent=E.pts[0];$('#p2').textContent=E.pts[1];
-  $('#j1').classList.toggle('turno',E.turno===0);$('#j2').classList.toggle('turno',E.turno===1);
-  $('#juego').style.setProperty('--c',E.turno?'var(--j2)':'var(--j1)');
-  const mio=E.turno===yoIdx;$('#turnoTxt').textContent=mio?'Tu turno':'Turno de '+E.jugadores[E.turno].nombre;
+  $('#p1').textContent=S.pts[0];$('#p2').textContent=S.pts[1];
+  $('#j1').classList.toggle('turno',S.turno===0);$('#j2').classList.toggle('turno',S.turno===1);
+  $('#juego').style.setProperty('--c',S.turno?'var(--j2)':'var(--j1)');
+  const mio=S.turno===yoIdx;$('#turnoTxt').textContent=mio?'Tu turno':'Turno de '+S.jugadores[S.turno].nombre;
   $('#tablero').classList.toggle('espera-turno',!mio);
 }
 let cambioT=null;
-function anunciarTurno(){const el=$('#cambio');el.textContent=E.turno===yoIdx?'¡Tu turno!':'Turno de '+E.jugadores[E.turno].nombre;el.classList.add('on');tono(E.turno?740:520,.2,'triangle',.15);if(E.turno===yoIdx)vibrar(60);
+function anunciarTurno(){const el=$('#cambio');el.textContent=S.turno===yoIdx?'¡Tu turno!':'Turno de '+S.jugadores[S.turno].nombre;el.classList.add('on');tono(S.turno?740:520,.2,'triangle',.15);if(S.turno===yoIdx)vibrar(60);
   clearTimeout(cambioT);cambioT=setTimeout(()=>el.classList.remove('on'),1100)}
-function tocar(i){
-  if(!enJuego||bloqueo||E.turno!==yoIdx||$('#dato').classList.contains('on'))return;
-  if(E.ok[i]!==undefined||E.abiertas.includes(i))return;
-  enviar('voltear',{i,de:yo.id});aplicarVolteo(i,true);
-}
-function cartaEl(i){return $('#tablero').children[i]}
-function aplicarVolteo(i,propio){
-  if(!E||E.ok[i]!==undefined||E.abiertas.includes(i)||E.abiertas.length>=2)return;
-  sFlip();cartaEl(i).classList.add('vuelta');E.abiertas.push(i);
-  if(!propio)verRival();
-  if(E.abiertas.length<2)return;
-  const [a,b]=E.abiertas;
-  if(E.mazo[a]===E.mazo[b]){
-    E.abiertas=[];E.ok[a]=E.ok[b]=E.turno;E.pts[E.turno]++;
-    [a,b].forEach(x=>{const el=cartaEl(x);el.classList.add('ok','de'+(E.turno+1));el.querySelector('.frente').dataset.ini=String(E.turno+1)});
-    sOk();pintarMarcador();bloqueo=true;setTimeout(()=>{bloqueo=false;ocultarRival();mostrarDato(cartaDe(E.mazo[a]))},900);
-    if(soyHost)setTimeout(()=>enviar('estado',instantanea()),300);
-  }else{
-    bloqueo=true;setTimeout(()=>{cartaEl(a).classList.add('mal');cartaEl(b).classList.add('mal');sMal()},300);
-    setTimeout(()=>{ocultarRival();[a,b].forEach(x=>cartaEl(x).classList.remove('vuelta','mal'));E.abiertas=[];bloqueo=false;E.turno=1-E.turno;pintarMarcador();anunciarTurno();
-      if(soyHost)enviar('estado',instantanea())},1800);
-  }
-}
-
+let vistaKey='';
 function verRival(){
-  const v=$('#vistaRival');v.style.setProperty('--c',E.turno?'var(--j2)':'var(--j1)');
-  $('#vistaTit').textContent=E.jugadores[E.turno].nombre+' destapó';
-  $('#vistaCartas').innerHTML=E.abiertas.map(i=>{const c=cartaDe(E.mazo[i]);return `<div class="grande"><div class="foto" data-id="${c.id}"></div><b>${c.titulo}</b></div>`}).join('');
+  const key=S.abiertas.join(',');if(key===vistaKey&&$('#vistaRival').classList.contains('on'))return;vistaKey=key;
+  const v=$('#vistaRival');v.style.setProperty('--c',S.turno?'var(--j2)':'var(--j1)');
+  $('#vistaTit').textContent=S.jugadores[S.turno].nombre+' destapó';
+  $('#vistaCartas').innerHTML=S.abiertas.map(i=>{const c=cartaDe(S.mazo[i]);return `<div class="grande"><div class="foto" data-id="${c.id}"></div><b>${c.titulo}</b></div>`}).join('');
   v.querySelectorAll('.foto').forEach(f=>pintarFoto(f,cartaDe(f.dataset.id)));v.classList.add('on');
 }
-function ocultarRival(){$('#vistaRival').classList.remove('on')}
-function instantanea(){return{ok:E.ok,pts:E.pts,turno:E.turno}}
-function aplicarEstado(p){ // el anfitrión corrige cualquier diferencia
-  if(!E)return;
-  const cambioTurno=p.turno!==E.turno&&E.abiertas.length===0&&!bloqueo;
-  E.ok=p.ok;E.pts=p.pts;
-  [...$('#tablero').children].forEach((el,i)=>{const d=E.ok[i];
-    if(d!==undefined){if(!el.classList.contains('ok')){el.classList.add('ok','vuelta','de'+(d+1));el.querySelector('.frente').dataset.ini=String(d+1)}}
-    else if(!E.abiertas.includes(i))el.classList.remove('ok','vuelta','de1','de2')});
-  if(E.abiertas.length===0&&!bloqueo){E.turno=p.turno}
-  pintarMarcador();if(cambioTurno)anunciarTurno();
-}
+function ocultarRival(){vistaKey='';$('#vistaRival').classList.remove('on')}
 let datoT=null;
-function mostrarDato(c){pintarFoto($('#datoFoto'),c);const q=E.jugadores[E.turno];$('#datoQuien').textContent=E.turno===yoIdx?'Encontraste una pareja':'Pareja para '+q.nombre;
+function mostrarDato(c,de){pintarFoto($('#datoFoto'),c);$('#datoQuien').textContent=de===yoIdx?'Encontraste una pareja':'Pareja para '+S.jugadores[de].nombre;
   $('#datoTit').textContent=c.titulo;$('#datoTxt').textContent=c.dato;$('#dato').classList.add('on');clearTimeout(datoT);datoT=setTimeout(cerrarDato,3500)}
-function cerrarDato(){if(!$('#dato').classList.contains('on'))return;clearTimeout(datoT);$('#dato').classList.remove('on');
-  if(soyHost&&Object.keys(E.ok).length===E.mazo.length)setTimeout(finPartida,300)}
+function cerrarDato(){clearTimeout(datoT);$('#dato').classList.remove('on');if(S&&!S.fin)dibujar()}
 $('#dato').addEventListener('click',cerrarDato);
-function detener(){ocultarRival();enJuego=false;clearInterval(tick);clearTimeout(datoT);$('#dato').classList.remove('on')}
-function finPartida(){
-  if(!enJuego&&pantalla==='resultado')return;
-  const p={pts:E.pts,todas:Object.keys(E.ok).length===E.mazo.length};
-  enviar('fin',p);mostrarFin(p);
-  const g=p.pts[0]===p.pts[1]?'Empate':E.jugadores[p.pts[0]>p.pts[1]?0:1].nombre,t=ahora();
-  encolar({tipo:'partida',fecha:t.fecha,hora:t.hora,sala,jugador1:E.jugadores[0].nombre,parejas1:p.pts[0],jugador2:E.jugadores[1].nombre,parejas2:p.pts[1],ganador:g,origen:'celular'});
-}
+function detener(){ocultarRival();clearInterval(tick);clearInterval(latido);clearTimeout(datoT);$('#dato').classList.remove('on');tablero_listo=false}
 function mostrarFin(p){
-  detener();E.pts=p.pts;
+  if(pantalla==='resultado'&&S&&S.fin&&S._mostrado)return;
+  detener();if(S){S.pts=p.pts;S.fin=true;S._mostrado=true}
   const g=p.pts[0]===p.pts[1]?-1:(p.pts[0]>p.pts[1]?0:1);
-  $('#mn1').textContent=E.jugadores[0].nombre;$('#mn2').textContent=E.jugadores[1].nombre;$('#mp1').textContent=p.pts[0];$('#mp2').textContent=p.pts[1];
+  $('#mn1').textContent=S.jugadores[0].nombre;$('#mn2').textContent=S.jugadores[1].nombre;$('#mp1').textContent=p.pts[0];$('#mp2').textContent=p.pts[1];
   $('#m1').classList.toggle('gana',g===0);$('#m2').classList.toggle('gana',g===1);
   $('#copa').innerHTML=g<0?COPA_EMPATE:COPA;
-  $('#resTit').textContent=g<0?'¡Empate!':(g===yoIdx?'¡Ganaste!':'¡Gana '+E.jugadores[g].nombre+'!');
-  const tot=p.pts[0]+p.pts[1];
-  const n=E.mazo.length/2;
+  $('#resTit').textContent=g<0?'¡Empate!':(g===yoIdx?'¡Ganaste!':'¡Gana '+S.jugadores[g].nombre+'!');
+  const tot=p.pts[0]+p.pts[1],n=S.mazo.length/2;
   $('#resMsg').textContent=tot===n?`Descubrieron ${n} de las 12 razones para estudiar en el ITM. Jueguen otra vez para ver las demás.`:`Encontraron ${tot} de ${n} parejas. ¿Quieren la revancha?`;
   $('#btnRevancha').disabled=false;$('#btnRevancha').textContent='Jugar otra vez';
   ir('resultado');sFin();if(g===yoIdx)confeti();
